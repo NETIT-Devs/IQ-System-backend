@@ -205,11 +205,25 @@ function createQuotationPdf(quotation, company = {}) {
     }
 
     y += 15;
+    const advancePaymentAmount = Number(
+      quotation.advance_payment_amount ?? quotation.advance_payment ?? 0
+    );
+    const balanceDue = Number(
+      quotation.remaining_amount ??
+        quotation.balance_due ??
+        Math.max(Number(quotation.total_amount || 0) - advancePaymentAmount, 0)
+    );
     const summaryRows = [
       ["Subtotal", quotation.subtotal],
       ["Discount", -Number(quotation.discount_amount || 0)],
       ["Tax", quotation.tax_amount],
       ["Total", quotation.total_amount],
+      ...(advancePaymentAmount > 0
+        ? [
+            ["Advance Payment", advancePaymentAmount],
+            ["Balance Due", balanceDue],
+          ]
+        : []),
     ];
     summaryRows.forEach(([label, amount]) => {
       if (y > 740) {
