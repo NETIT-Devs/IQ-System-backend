@@ -48,10 +48,38 @@ async function getReportSummary(filters, ownerId) {
   const [[invoiceSummary]] = await db.execute(
     `SELECT
        COUNT(*) AS totalInvoices,
-       COALESCE(SUM(CASE WHEN balance_due <= 0 THEN 1 ELSE 0 END), 0) AS paidInvoices,
-       COALESCE(SUM(CASE WHEN balance_due > 0 AND due_date < CURDATE() THEN 1 ELSE 0 END), 0) AS overdueInvoices,
-       COALESCE(SUM(CASE WHEN balance_due > 0 AND (due_date IS NULL OR due_date >= CURDATE()) THEN 1 ELSE 0 END), 0) AS unpaidInvoices,
-       COALESCE(SUM(CASE WHEN balance_due > 0 THEN balance_due ELSE 0 END), 0) AS outstandingAmount
+       COALESCE(SUM(CASE
+         WHEN status = 'Paid'
+           OR balance_due <= 0
+           OR (total_amount > 0 AND amount_paid >= total_amount)
+         THEN 1 ELSE 0
+       END), 0) AS paidInvoices,
+       COALESCE(SUM(CASE
+         WHEN balance_due > 0
+           AND due_date < CURDATE()
+           AND status <> 'Paid'
+           AND (total_amount <= 0 OR amount_paid < total_amount)
+         THEN 1 ELSE 0
+       END), 0) AS overdueInvoices,
+       COALESCE(SUM(CASE
+         WHEN balance_due > 0
+           AND amount_paid > 0
+           AND status <> 'Paid'
+           AND (total_amount <= 0 OR amount_paid < total_amount)
+           AND (due_date IS NULL OR due_date >= CURDATE())
+         THEN 1 ELSE 0
+       END), 0) AS partialInvoices,
+       COALESCE(SUM(CASE
+         WHEN balance_due > 0
+           AND amount_paid <= 0
+           AND status <> 'Paid'
+           AND (due_date IS NULL OR due_date >= CURDATE())
+         THEN 1 ELSE 0
+       END), 0) AS unpaidInvoices,
+       COALESCE(SUM(CASE
+         WHEN status <> 'Paid' AND balance_due > 0 THEN balance_due
+         ELSE 0
+       END), 0) AS outstandingAmount
      FROM invoices
      ${invoiceDateFilter}`,
     invoiceParams
@@ -68,6 +96,7 @@ async function getReportSummary(filters, ownerId) {
     totalInvoices: Number(invoiceSummary.totalInvoices),
     totalQuotations: Number(quotationSummary.totalQuotations),
     paidInvoices: Number(invoiceSummary.paidInvoices),
+    partialInvoices: Number(invoiceSummary.partialInvoices),
     unpaidInvoices: Number(invoiceSummary.unpaidInvoices),
     overdueInvoices: Number(invoiceSummary.overdueInvoices),
     outstandingAmount: Number(invoiceSummary.outstandingAmount),
@@ -77,27 +106,38 @@ async function getReportSummary(filters, ownerId) {
 async function getInvoiceReport(filters, ownerId) {
   const params = [];
   const dateFilter = buildDateFilter(
-    "invoice_date",
+    "i.invoice_date",
     filters,
     params,
-    "created_by",
+    "i.created_by",
     ownerId
   );
   const [rows] = await db.execute(
     `SELECT
-       invoice_id,
-       invoice_number,
-       customer_id,
-       invoice_date,
-       total_amount,
+       i.invoice_id,
+       i.invoice_number,
+       i.customer_id,
+       c.customer_name,
+       i.invoice_date,
+       i.due_date,
+       i.total_amount,
+       i.amount_paid,
+       i.balance_due,
+       i.status,
        CASE
-         WHEN balance_due <= 0 THEN 'Paid'
-         WHEN due_date IS NOT NULL AND due_date < CURDATE() THEN 'Overdue'
+         WHEN i.status = 'Paid'
+           OR i.balance_due <= 0
+           OR (i.total_amount > 0 AND i.amount_paid >= i.total_amount)
+         THEN 'Paid'
+         WHEN i.due_date IS NOT NULL AND i.due_date < CURDATE() THEN 'Overdue'
+         WHEN i.amount_paid > 0 THEN 'Partial'
          ELSE 'Unpaid'
        END AS payment_status
-     FROM invoices
+     FROM invoices i
+     LEFT JOIN customers c
+       ON c.customer_id = i.customer_id
      ${dateFilter}
-     ORDER BY invoice_date DESC, invoice_id DESC`,
+     ORDER BY i.invoice_date DESC, i.invoice_id DESC`,
     params
   );
 
@@ -115,15 +155,18 @@ async function getQuotationReport(filters, ownerId) {
   );
   const [rows] = await db.execute(
     `SELECT
-       quotation_id,
-       quotation_number,
-       customer_id,
-       quotation_date,
-       total_amount,
-       status
-     FROM quotations
+       q.quotation_id,
+       q.quotation_number,
+       q.customer_id,
+       q.created_by,
+       q.quotation_date,
+       q.total_amount,
+       q.status,
+       q.customer_status,
+       q.approval_status
+     FROM quotations q
      ${dateFilter}
-     ORDER BY quotation_date DESC, quotation_id DESC`,
+     ORDER BY q.quotation_date DESC, q.quotation_id DESC`,
     params
   );
 
@@ -159,21 +202,24 @@ async function getMonthlyIncome(filters, ownerId) {
 
   const params = [];
   const dateFilter = buildDateFilter(
-    `\`${dateColumn}\``,
+    `p.\`${dateColumn}\``,
     filters,
     params,
-    "received_by",
+    "i.created_by",
     ownerId
   );
 
   const [rows] = await db.execute(
     `SELECT
-       DATE_FORMAT(\`${dateColumn}\`, '%b %Y') AS month_label,
+       DATE_FORMAT(p.\`${dateColumn}\`, '%b %Y') AS month_label,
        COALESCE(SUM(amount), 0) AS total_income
-     FROM payments
+     FROM payments p
+     INNER JOIN invoices i
+       ON i.invoice_id = p.invoice_id
      ${dateFilter}
-     GROUP BY DATE_FORMAT(\`${dateColumn}\`, '%Y-%m')
-     ORDER BY DATE_FORMAT(\`${dateColumn}\`, '%Y-%m') ASC`,
+       AND p.payment_status = 'Verified'
+     GROUP BY DATE_FORMAT(p.\`${dateColumn}\`, '%Y-%m')
+     ORDER BY DATE_FORMAT(p.\`${dateColumn}\`, '%Y-%m') ASC`,
     params
   );
 

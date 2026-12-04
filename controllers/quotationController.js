@@ -647,7 +647,10 @@ async function getQuotationPdf(req, res) {
   }
 
   try {
-    const quotation = await getQuotationById(quotationId);
+    const quotation = await getQuotationById(
+      quotationId,
+      getQuotationOwnerId(req)
+    );
     if (!quotation) {
       return res.status(404).json({
         success: false,

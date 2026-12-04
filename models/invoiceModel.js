@@ -418,6 +418,10 @@ async function getPendingInvoiceApprovals(requestedPeriod) {
 
 // Return quotations that can be converted into invoices for one customer.
 async function getInvoiceEligibleQuotations(customerId, invoiceId, createdBy) {
+  const quotationOwnerCondition =
+    createdBy === undefined || createdBy === null
+      ? ""
+      : "AND q.created_by = ?";
   const invoiceCondition =
     invoiceId === undefined || invoiceId === null
       ? ""
@@ -429,6 +433,7 @@ async function getInvoiceEligibleQuotations(customerId, invoiceId, createdBy) {
              ${createdBy == null ? "" : "AND current_invoice.created_by = ?"}
          )`;
   const params = [customerId];
+  if (createdBy != null) params.push(createdBy);
   if (invoiceId !== undefined && invoiceId !== null) {
     params.push(invoiceId);
     if (createdBy != null) params.push(createdBy);
@@ -457,6 +462,7 @@ async function getInvoiceEligibleQuotations(customerId, invoiceId, createdBy) {
      INNER JOIN customers c
        ON c.customer_id = q.customer_id
      WHERE q.customer_id = ?
+       ${quotationOwnerCondition}
        AND q.approval_status = 'Approved'
        AND EXISTS (
          SELECT 1

@@ -23,6 +23,27 @@ function resolveUploadedImage(imagePath) {
     : null;
 }
 
+function getPaymentStatus(status) {
+  const normalizedStatus = String(status || "").trim().toLowerCase();
+  if (normalizedStatus.includes("advanced") || normalizedStatus === "advance") {
+    return "ADVANCED";
+  }
+  if (normalizedStatus.includes("partial")) {
+    return "PARTIAL";
+  }
+  if (
+    normalizedStatus === "paid" ||
+    normalizedStatus.includes("full paid") ||
+    normalizedStatus.includes("fully paid")
+  ) {
+    return "PAID";
+  }
+  if (normalizedStatus.includes("unpaid")) {
+    return "UNPAID";
+  }
+  return null;
+}
+
 // Build a professional PDF buffer containing invoice and company details.
 function createInvoicePdf(invoice, company = {}) {
   return new Promise((resolve, reject) => {
@@ -132,34 +153,34 @@ function createInvoicePdf(invoice, company = {}) {
     const latestPaymentType = String(
       latestVerifiedPayment?.payment_type || ""
     ).toLowerCase();
-    const paymentStatus = isFullyPaid
-      ? "PAID"
-      : latestPaymentType.includes("advance")
-        ? "ADVANCED"
-        : amountPaid > 0 || verifiedPayments.length > 0
-          ? "PARTIAL"
-          : "UNPAID";
-    const paymentStatusColor = isFullyPaid
-      ? "#DC2626"
-      : paymentStatus === "ADVANCED"
-        ? "#16803C"
-        : paymentStatus === "PARTIAL"
-          ? "#D97706"
-          : "#6B7280";
-    const sealWidth = 120;
-    const sealX = rightEdge - sealWidth;
+    const paymentStatus =
+      getPaymentStatus(invoice.status) ||
+      getPaymentStatus(invoice.payment_status) ||
+      (isFullyPaid
+        ? "PAID"
+        : latestPaymentType.includes("advance")
+          ? "ADVANCED"
+          : amountPaid > 0 || verifiedPayments.length > 0
+            ? "PARTIAL"
+            : "UNPAID");
+    const statusPalette = {
+      ADVANCED: { background: "#F5F3FF", text: "#7C3AED" },
+      PAID: { background: "#DCFCE7", text: "#15803D" },
+      PARTIAL: { background: "#FEF3C7", text: "#B45309" },
+      UNPAID: { background: "#FEE2E2", text: "#B91C1C" },
+    }[paymentStatus];
+    const badgeWidth = 120;
+    const badgeX = rightEdge - badgeWidth;
 
     doc
-      .roundedRect(sealX, 128, sealWidth, 25, 4)
-      .lineWidth(2)
-      .strokeColor(paymentStatusColor)
-      .stroke();
+      .roundedRect(badgeX, 128, badgeWidth, 25, 4)
+      .fillAndStroke(statusPalette.background, statusPalette.background);
     doc
       .font("Helvetica-Bold")
       .fontSize(10)
-      .fillColor(paymentStatusColor)
-      .text(paymentStatus, sealX, 135, {
-        width: sealWidth,
+      .fillColor(statusPalette.text)
+      .text(paymentStatus, badgeX, 135, {
+        width: badgeWidth,
         align: "center",
       });
 

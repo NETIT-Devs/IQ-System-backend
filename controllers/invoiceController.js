@@ -1095,6 +1095,14 @@ async function recordPayment(req, res) {
     });
   }
 
+  if (req.user?.role !== "Super Admin") {
+    return res.status(403).json({
+      success: false,
+      message:
+        "Admin invoice payments must be submitted for Super Admin verification.",
+    });
+  }
+
   const payment = req.body || {};
   const amount = Number(payment.amount);
   const paymentDate = payment.payment_date;

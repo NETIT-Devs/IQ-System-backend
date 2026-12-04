@@ -8,11 +8,13 @@ const { normalizePeriod } = require("../utils/periodFilter");
 
 function getDateFilters(req, res) {
   const { startDate, endDate } = req.query;
-  const period = normalizePeriod(req.query.period);
+  const period = normalizePeriod(
+    req.query.period === undefined ? "all" : req.query.period
+  );
   if (!period) {
     res.status(400).json({
       success: false,
-      message: "Invalid period. Allowed: 1w, 1m, 3m, 1y, 2y.",
+      message: "Invalid period. Allowed: all, 1w, 1m, 3m, 1y, 2y.",
     });
     return null;
   }

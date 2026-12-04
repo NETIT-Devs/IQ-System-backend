@@ -3,7 +3,7 @@ const test = require("node:test");
 const zlib = require("node:zlib");
 const { createInvoicePdf } = require("../utils/invoicePdf");
 
-async function getPdfText(invoice) {
+async function getPdfContent(invoice) {
   const pdf = await createInvoicePdf({
     invoice_number: "INV-TEST",
     invoice_date: "2026-12-03",
@@ -36,7 +36,12 @@ async function getPdfText(invoice) {
     }
   }
 
-  return [...streams.join("").matchAll(/\[([^\]]*)\]\s*TJ/g)]
+  return streams.join("");
+}
+
+async function getPdfText(invoice) {
+  const content = await getPdfContent(invoice);
+  return [...content.matchAll(/\[([^\]]*)\]\s*TJ/g)]
     .map(([, array]) =>
       [...array.matchAll(/<([0-9a-f]+)>|([^\s<>]+)/gi)]
         .map(([, hex, text]) => {
@@ -111,6 +116,50 @@ test("invoice PDF shows Unpaid when there are no verified payments", async () =>
   assert.match(text, /UNPAID/);
   assert.doesNotMatch(text, /ADVANCED/);
   assert.doesNotMatch(text, /ISSUED/);
+});
+
+test("invoice PDF uses a recognized payment status before deriving one", async () => {
+  const text = await getPdfText({
+    status: "Advanced",
+    amount_paid: 500,
+    payment_history: [
+      { payment_status: "Verified", payment_type: "Partial" },
+    ],
+  });
+
+  assert.match(text, /ADVANCED/);
+  assert.doesNotMatch(text, /PARTIAL/);
+});
+
+test("invoice PDF uses payment_status when invoice status is a workflow status", async () => {
+  const text = await getPdfText({
+    status: "Issued",
+    payment_status: "Partial",
+    amount_paid: 0,
+  });
+
+  assert.match(text, /PARTIAL/);
+  assert.doesNotMatch(text, /ISSUED|UNPAID/);
+});
+
+test("invoice PDF uses the matching filled status badge palette", async () => {
+  const palettes = [
+    ["Advanced", "#F5F3FF", "#7C3AED"],
+    ["Paid", "#DCFCE7", "#15803D"],
+    ["Partial", "#FEF3C7", "#B45309"],
+    ["Unpaid", "#FEE2E2", "#B91C1C"],
+  ];
+  const toPdfRgb = (hex) =>
+    [1, 3, 5]
+      .map((index) => (parseInt(hex.slice(index, index + 2), 16) / 255).toString())
+      .join(" ");
+
+  for (const [status, background, textColor] of palettes) {
+    const content = await getPdfContent({ status });
+
+    assert.ok(content.includes(`${toPdfRgb(background)} scn`), `${status} background`);
+    assert.ok(content.includes(`${toPdfRgb(textColor)} scn`), `${status} text color`);
+  }
 });
 
 test("invoice PDF omits invoice and company Terms and Conditions", async () => {

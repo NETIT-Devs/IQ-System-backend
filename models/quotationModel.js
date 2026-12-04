@@ -111,7 +111,7 @@ function buildQuotationFilters(filters = {}) {
     throw new Error("Invalid period. Allowed: 1w, 1m, 3m, 1y, 2y.");
   }
 
-  if (!forInvoice && created_by !== undefined && created_by !== null) {
+  if (created_by !== undefined && created_by !== null) {
     conditions.push("q.created_by = ?");
     params.push(created_by);
   }
