@@ -8,6 +8,7 @@ const {
   createNotificationsForRole,
 } = require("../models/notificationModel");
 const { normalizePeriod } = require("../utils/periodFilter");
+const { normalizeInvoiceItemPrice } = require("../utils/invoiceItemPrice");
 
 async function notifySuperAdmins(notification) {
   try {
@@ -450,8 +451,7 @@ function validateInvoice(invoice, items, { existingDueDate } = {}) {
     }
 
     if (
-      !Number.isFinite(Number(item.unit_price ?? item.price)) ||
-      Number(item.unit_price ?? item.price) < 0 ||
+      !normalizeInvoiceItemPrice(item) ||
       !Number.isFinite(Number(item.tax_rate)) ||
       Number(item.tax_rate) < 0 ||
       Number(item.tax_rate) > 100 ||

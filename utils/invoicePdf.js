@@ -112,54 +112,56 @@ function createInvoicePdf(invoice, company = {}) {
     }
 
     const paymentHistory = invoice.payment_history || [];
-    const hasVerifiedPayment = paymentHistory.some(
+    const verifiedPayments = paymentHistory.filter(
       (payment) => payment.payment_status === "Verified"
     );
-    const hasAdvancePayment = paymentHistory.some(
-      (payment) => payment.payment_type === "Advance"
+    const latestVerifiedPayment = verifiedPayments[0];
+    const totalAmount = Number(invoice.total_amount || 0);
+    const historyAmountPaid = verifiedPayments.reduce(
+      (total, payment) => total + Number(payment.amount || 0),
+      0
     );
-    const showPaidSeal = invoice.status === "Paid" || hasVerifiedPayment;
-    const sealWidth = 100;
-    const sealGap = 8;
-    const sealCount = Number(showPaidSeal) + Number(hasAdvancePayment);
-    const sealStartX =
-      rightEdge - sealCount * sealWidth - Math.max(0, sealCount - 1) * sealGap;
+    const amountPaid = Math.max(
+      Number(invoice.amount_paid || 0),
+      historyAmountPaid
+    );
+    const balanceDue = Math.max(totalAmount - amountPaid, 0);
+    const isFullyPaid =
+      totalAmount > 0 &&
+      (invoice.status === "Paid" || balanceDue <= 0 || amountPaid >= totalAmount);
+    const latestPaymentType = String(
+      latestVerifiedPayment?.payment_type || ""
+    ).toLowerCase();
+    const paymentStatus = isFullyPaid
+      ? "PAID"
+      : latestPaymentType.includes("advance")
+        ? "ADVANCED"
+        : amountPaid > 0 || verifiedPayments.length > 0
+          ? "PARTIAL"
+          : "UNPAID";
+    const paymentStatusColor = isFullyPaid
+      ? "#DC2626"
+      : paymentStatus === "ADVANCED"
+        ? "#16803C"
+        : paymentStatus === "PARTIAL"
+          ? "#D97706"
+          : "#6B7280";
+    const sealWidth = 120;
+    const sealX = rightEdge - sealWidth;
 
-    if (showPaidSeal) {
-      const paidX = hasAdvancePayment ? sealStartX : rightEdge - sealWidth;
-      doc
-        .roundedRect(paidX, 128, sealWidth, 25, 4)
-        .lineWidth(2)
-        .strokeColor("#DC2626")
-        .stroke();
-      doc
-        .font("Helvetica-Bold")
-        .fontSize(12)
-        .fillColor("#DC2626")
-        .text("PAID", paidX, 134, {
-          width: sealWidth,
-          align: "center",
-        });
-    }
-
-    if (hasAdvancePayment) {
-      const advanceX = showPaidSeal
-        ? sealStartX + sealWidth + sealGap
-        : rightEdge - sealWidth;
-      doc
-        .roundedRect(advanceX, 128, sealWidth, 25, 4)
-        .lineWidth(2)
-        .strokeColor("#16803C")
-        .stroke();
-      doc
-        .font("Helvetica-Bold")
-        .fontSize(11)
-        .fillColor("#16803C")
-        .text("ADVANCE", advanceX, 134, {
-          width: sealWidth,
-          align: "center",
-        });
-    }
+    doc
+      .roundedRect(sealX, 128, sealWidth, 25, 4)
+      .lineWidth(2)
+      .strokeColor(paymentStatusColor)
+      .stroke();
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(10)
+      .fillColor(paymentStatusColor)
+      .text(paymentStatus, sealX, 135, {
+        width: sealWidth,
+        align: "center",
+      });
 
     let y = 145;
     doc.moveTo(48, y).lineTo(rightEdge, y).lineWidth(1.5).stroke("#17365D");
@@ -219,10 +221,16 @@ function createInvoicePdf(invoice, company = {}) {
       doc.text(String(item.description || ""), columns.description, y + 8, {
         width: 170,
       });
-      doc.text(formatMoney(item.unit_price ?? item.price, currency), columns.price, y + 8, {
-        width: 60,
-        align: "right",
-      });
+      doc.text(
+        String(
+          item.price_text ||
+            item.unit_price_text ||
+            formatMoney(item.unit_price ?? item.price, currency)
+        ),
+        columns.price,
+        y + 8,
+        { width: 60, align: "right", lineBreak: false }
+      );
       doc.text(`${Number(item.tax_rate || 0).toFixed(2)}%`, columns.tax, y + 8, {
         width: 35,
         align: "right",
@@ -334,14 +342,9 @@ function createInvoicePdf(invoice, company = {}) {
       });
     }
 
-    const terms =
-      invoice.terms_and_conditions ||
-      company.default_terms_and_conditions ||
-      "";
     const footerNote = company.invoice_pdf_footer_note || company.pdf_footer_note;
     if (
       invoice.notes ||
-      terms ||
       footerNote ||
       company.quotation_thank_you_message ||
       signaturePath
@@ -359,21 +362,6 @@ function createInvoicePdf(invoice, company = {}) {
       doc.font("Helvetica").fontSize(9).fillColor("#1F2937").text(invoice.notes, 48, y, {
         width: rightEdge - 48,
       });
-      y = doc.y + 10;
-    }
-
-    if (terms) {
-      doc
-        .font("Helvetica-Bold")
-        .fontSize(10)
-        .fillColor("#17365D")
-        .text("Terms and Conditions", 48, y);
-      y += 14;
-      doc
-        .font("Helvetica")
-        .fontSize(9)
-        .fillColor("#1F2937")
-        .text(terms, 48, y, { width: rightEdge - 48 });
       y = doc.y + 10;
     }
 

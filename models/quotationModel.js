@@ -200,6 +200,10 @@ async function getAllQuotations(filters = {}) {
       c.phone AS customer_phone,
       c.address AS address,
       c.address AS customer_address,
+      c.city AS customer_city,
+      c.country AS customer_country,
+      c.tax_number AS customer_tax_number,
+      c.notes AS customer_notes,
       q.created_by,
       q.quotation_date,
       q.project_start_date,
@@ -343,6 +347,10 @@ async function getQuotationById(quotationId, createdBy) {
       c.phone AS customer_phone,
       c.address AS address,
       c.address AS customer_address,
+      c.city AS customer_city,
+      c.country AS customer_country,
+      c.tax_number AS customer_tax_number,
+      c.notes AS customer_notes,
       q.created_by,
       q.quotation_date,
       q.project_start_date,
@@ -779,7 +787,7 @@ async function updateQuotationWithItems(
         created_by: quotation.created_by,
       },
       connection,
-      { requirePhone: true }
+      { requirePhone: true, replaceEmptyValues: true }
     );
 
     await connection.execute(

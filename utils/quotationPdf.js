@@ -143,16 +143,20 @@ function createQuotationPdf(quotation, company = {}) {
     y += 17;
     doc.font("Helvetica").fontSize(10).fillColor("#1F2937");
     [
-      quotation.customer_name,
-      quotation.customer_company,
-      quotation.customer_address,
-      quotation.customer_email,
-      quotation.customer_phone,
+      ["Customer", quotation.customer_name],
+      ["Company", quotation.customer_company],
+      ["Address", quotation.customer_address],
+      ["City", quotation.customer_city],
+      ["Country", quotation.customer_country],
+      ["Tax Number", quotation.customer_tax_number],
+      ["Email", quotation.customer_email],
+      ["Phone", quotation.customer_phone],
+      ["Customer Notes", quotation.customer_notes],
     ]
-      .filter(Boolean)
-      .forEach((detail) => {
-        doc.text(String(detail), 48, y, { width: 280 });
-        y += 14;
+      .filter(([, value]) => value)
+      .forEach(([label, value]) => {
+        doc.text(`${label}: ${String(value)}`, 48, y, { width: 280 });
+        y = doc.y + 3;
       });
 
     y = Math.max(y + 14, 240);

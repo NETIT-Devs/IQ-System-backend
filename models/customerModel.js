@@ -173,6 +173,7 @@ async function createCustomer(
     claimSuperAdminCustomer = false,
     requirePhone = false,
     forceNewCustomer = false,
+    replaceEmptyValues = false,
   } = {}
 ) {
   const {
@@ -232,6 +233,35 @@ async function createCustomer(
   }
 
   const updateCustomerDetails = async (customerId) => {
+    if (replaceEmptyValues) {
+      await connection.execute(
+        `UPDATE customers
+         SET customer_name = ?,
+             company_name = ?,
+             email = ?,
+             phone = ?,
+             address = ?,
+             city = ?,
+             country = ?,
+             tax_number = ?,
+             notes = ?
+         WHERE customer_id = ?`,
+        [
+          name || null,
+          String(company_name || "").trim() || null,
+          normalizedEmail || null,
+          normalizedPhone || null,
+          String(address || "").trim() || null,
+          String(city || "").trim() || null,
+          String(country || "").trim() || null,
+          String(tax_number || "").trim() || null,
+          String(notes || "").trim() || null,
+          customerId,
+        ]
+      );
+      return;
+    }
+
     await connection.execute(
       `UPDATE customers
        SET customer_name = COALESCE(NULLIF(?, ''), customer_name),

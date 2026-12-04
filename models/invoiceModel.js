@@ -1,6 +1,7 @@
 const db = require("../config/db");
 const { createCustomer } = require("./customerModel");
 const { getPeriodCondition, normalizePeriod } = require("../utils/periodFilter");
+const { normalizeInvoiceItemPrice } = require("../utils/invoiceItemPrice");
 
 // Whitelist invoice columns that can be inserted or updated.
 const invoiceFields = [
@@ -30,7 +31,9 @@ function getInvoiceValues(invoice) {
   );
   return {
     fields,
-    values: fields.map((field) => invoice[field]),
+    values: fields.map((field) =>
+      field === "due_date" && invoice[field] === "" ? null : invoice[field]
+    ),
   };
 }
 
@@ -44,7 +47,13 @@ function calculateInvoiceAmounts(invoice, items) {
   let subtotal = 0;
   let taxAmount = 0;
   const calculatedItems = items.map((item) => {
-    const unitPrice = Number(item.unit_price ?? item.price);
+    const normalizedPrice = normalizeInvoiceItemPrice(item);
+    if (!normalizedPrice) {
+      const error = new Error("Invoice item price must be a non-negative number or text label.");
+      error.code = "INVALID_INVOICE_ITEM_PRICE";
+      throw error;
+    }
+    const { unitPrice, priceText } = normalizedPrice;
     const quantity = Number(item.quantity ?? 1);
     const taxRate = Number(item.tax_rate ?? 0);
     const itemSubtotal = roundMoney(unitPrice * quantity);
@@ -56,6 +65,7 @@ function calculateInvoiceAmounts(invoice, items) {
     return {
       ...item,
       unit_price: roundMoney(unitPrice),
+      price_text: priceText,
       tax_rate: roundMoney(taxRate),
       line_total: roundMoney(itemSubtotal + itemTax),
     };

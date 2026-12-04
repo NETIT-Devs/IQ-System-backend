@@ -171,9 +171,7 @@ async function addPayment(req, res) {
   const hasQuotationId = isPositiveInteger(payment.quotation_id);
 
   let validationMessage = null;
-  if (!file) {
-    validationMessage = "Payment slip is required.";
-  } else if (
+  if (
     (!hasInvoiceId && !hasQuotationId) ||
     (hasQuotationId && !hasInvoiceId && !isPositiveInteger(payment.customer_id)) ||
     (payment.customer_id !== undefined &&
@@ -209,7 +207,7 @@ async function addPayment(req, res) {
     });
   }
 
-  if (!(await hasValidFileSignature(file))) {
+  if (file && !(await hasValidFileSignature(file))) {
     await removeSlip(file.path);
     return res.status(400).json({
       success: false,
@@ -229,7 +227,9 @@ async function addPayment(req, res) {
       paymentMethod: payment.payment_method,
       referenceNumber: payment.reference_number?.trim(),
       notes: payment.notes?.trim(),
-      paymentSlip: `/uploads/payment-slips/${file.filename}`,
+      paymentSlip: file
+        ? `/uploads/payment-slips/${file.filename}`
+        : null,
     });
 
     if (req.user.role === "Admin") {
@@ -249,7 +249,7 @@ async function addPayment(req, res) {
       payment_status: "Pending",
     });
   } catch (error) {
-    await removeSlip(file.path);
+    await removeSlip(file?.path);
     console.error("Create payment error:", error);
 
     const response = getErrorResponse(error);

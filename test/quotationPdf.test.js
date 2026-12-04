@@ -66,3 +66,32 @@ test("quotation PDF omits advance payment rows when no payment is recorded", asy
   assert.doesNotMatch(text, /Advance Payment/);
   assert.doesNotMatch(text, /Balance Due/);
 });
+
+test("quotation PDF prints populated customer information and omits blank fields", async () => {
+  const text = await getPdfText({
+    customer_name: "A Customer",
+    customer_company: "Example Company",
+    customer_address: "10 Main Street",
+    customer_city: "Colombo",
+    customer_country: "Sri Lanka",
+    customer_tax_number: "TAX-123",
+    customer_email: "customer@example.com",
+    customer_phone: "0771234567",
+    customer_notes: "Preferred contact by email",
+  });
+
+  for (const detail of [
+    "A Customer",
+    "Example Company",
+    "10 Main Street",
+    "Colombo",
+    "Sri Lanka",
+    "TAX-123",
+    "customer@example.com",
+    "0771234567",
+    "Preferred contact by email",
+  ]) {
+    assert.ok(text.includes(detail), `Expected customer detail: ${detail}`);
+  }
+  assert.doesNotMatch(text, /undefined|null/);
+});
